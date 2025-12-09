@@ -13,6 +13,14 @@ export interface PlayerProfile {
   notes: string;
 }
 
+export interface Recommendation {
+  id: string;
+  name: string;
+  type: 'Blade' | 'Rubber' | 'Accessory';
+  date: string;
+  confidence?: string; // e.g. "High Match"
+}
+
 export interface GroundingChunk {
   web?: {
     uri: string;
@@ -33,6 +41,7 @@ export interface ChatSession {
   id: string;
   profile: PlayerProfile;
   messages: Message[];
+  recommendations: Recommendation[];
   createdAt: number;
 }
 

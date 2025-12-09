@@ -27,6 +27,7 @@ const createNewSession = (name: string = "New Player"): ChatSession => ({
     text: INITIAL_MESSAGE_TEXT,
     timestamp: Date.now()
   }],
+  recommendations: [],
   createdAt: Date.now()
 });
 
@@ -47,6 +48,10 @@ const INITIAL_SESSION: ChatSession = {
     text: "Hello! I am **PingPongPro**, your personal equipment coach.\n\nI've analyzed your current setup: **Long 5** with **H3 Neo** and **T05**. This is a classic specialized looping setup.\n\nHow can I help fine-tune your gear or explain specific stroke mechanics today?",
     timestamp: Date.now(),
   }],
+  recommendations: [
+    { id: 'r1', name: 'Dignics 09C', type: 'Rubber', date: 'Suggested Today', confidence: 'High Match' },
+    { id: 'r2', name: 'Viscaria Super ALC', type: 'Blade', date: 'Last Week' }
+  ],
   createdAt: Date.now()
 };
 
@@ -162,6 +167,43 @@ export default function App() {
     }
   };
 
+  const handleRegenerate = () => {
+    // Find the last user message to re-send
+    const lastUserMsg = [...activeSession.messages].reverse().find(m => m.role === Role.USER);
+    if (lastUserMsg) {
+      processMessage(lastUserMsg.text);
+    }
+  };
+
+  const handleAnalyzeLoadout = () => {
+     const prompt = `Please provide a comprehensive physics-based analysis of my current setup:\n- Blade: ${activeSession.profile.blade || 'Unset'}\n- Forehand: ${activeSession.profile.forehandRubber || 'Unset'}\n- Backhand: ${activeSession.profile.backhandRubber || 'Unset'}\n\nFocus on how this combination works for a ${activeSession.profile.style} player.`;
+     processMessage(prompt);
+  };
+
+  const handleInputShortcut = (type: 'blade' | 'stats' | 'deep') => {
+      let text = '';
+      if (type === 'blade') {
+          text = `I want to find a blade similar to my ${activeSession.profile.blade || 'current one'}, but with more speed. Suggest 3 options.`;
+      } else if (type === 'stats') {
+          text = `I am struggling with consistency on my opening loops. Based on my equipment (${activeSession.profile.forehandRubber}), what mechanical adjustments should I make?`;
+      } else if (type === 'deep') {
+          text = "Explain the detailed physics of 'dwell time' and 'throw angle' regarding my current rubber combination.";
+      }
+      setInputText(text);
+      // Optional: focus textarea
+      setTimeout(() => textareaRef.current?.focus(), 0);
+  };
+
+  const handleAddToEditor = (text: string) => {
+      setInputText(prev => prev + (prev ? '\n\n' : '') + `> ${text}\n\n`);
+      setTimeout(() => textareaRef.current?.focus(), 0);
+  };
+  
+  const handleRecommendationClick = (itemName: string) => {
+      setInputText(`Tell me more about the ${itemName}, specifically how it compares to my current setup.`);
+      textareaRef.current?.focus();
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
@@ -189,6 +231,7 @@ export default function App() {
         }}
         onAddSession={handleAddSession}
         onDeleteSession={handleDeleteSession}
+        onRecommendationClick={handleRecommendationClick}
         isOpen={isLeftSidebarOpen}
         onClose={() => setLeftSidebarOpen(false)}
       />
@@ -205,7 +248,7 @@ export default function App() {
                 <div className="flex flex-col">
                     <h1 className="text-lg font-bold text-gray-900 leading-tight">Equipment Analysis</h1>
                     <p className="text-xs text-gray-500">
-                       Chatting as <span className="text-emerald-600 font-semibold">{activeSession.profile.name}</span>
+                       Chatting as <span className="text-emerald-600 font-semibold">{activeSession.profile.name || "Player"}</span>
                     </p>
                 </div>
              </div>
@@ -231,7 +274,7 @@ export default function App() {
                 {/* Header Content inside Chat */}
                 <div className="px-6 md:px-12 py-6 flex-shrink-0">
                     <h1 className="text-2xl font-bold text-gray-900 mb-2">
-                        {activeSession.profile.name}'s Analysis
+                        {activeSession.profile.name || "Player"}'s Analysis
                     </h1>
                     <p className="text-gray-500 text-sm max-w-2xl">
                         Detailed physics-based analysis for <strong>{activeSession.profile.style}</strong> style. 
@@ -257,7 +300,11 @@ export default function App() {
                 <div className="flex-1 overflow-y-auto px-4 sm:px-12 pb-4 scrollbar-hide">
                     <div className="max-w-4xl mx-auto">
                         {activeSession.messages.map((msg) => (
-                        <MessageBubble key={msg.id} message={msg} />
+                        <MessageBubble 
+                            key={msg.id} 
+                            message={msg} 
+                            onAddToEditor={handleAddToEditor}
+                        />
                         ))}
                         {isLoading && (
                         <MessageBubble 
@@ -280,8 +327,12 @@ export default function App() {
                         
                         {/* Regenerate pill */}
                         <div className="flex justify-center mb-4">
-                            <button className="flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 rounded-full shadow-sm text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors">
-                                <RefreshCw className="w-4 h-4" />
+                            <button 
+                                onClick={handleRegenerate}
+                                disabled={isLoading}
+                                className="flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 rounded-full shadow-sm text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-50"
+                            >
+                                <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
                                 Regenerate Analysis
                             </button>
                         </div>
@@ -293,24 +344,37 @@ export default function App() {
                                 value={inputText}
                                 onChange={(e) => setInputText(e.target.value)}
                                 onKeyDown={handleKeyDown}
-                                placeholder={`Ask about ${activeSession.profile.name}'s gear...`}
+                                placeholder={`Ask about ${activeSession.profile.name || "gear"}...`}
                                 className="w-full bg-transparent border-0 focus:ring-0 p-3 pl-4 min-h-[56px] max-h-[160px] resize-none text-gray-800 placeholder-gray-400 text-base"
                                 rows={1}
                             />
                             
                             <div className="flex items-center justify-between px-2 mt-2">
                                 <div className="flex items-center gap-2">
-                                    <button className="flex items-center gap-1.5 px-3 py-1.5 bg-gray-50 rounded-lg text-xs font-medium text-gray-600 hover:bg-gray-100 transition-colors">
+                                    <button 
+                                        onClick={() => handleInputShortcut('blade')}
+                                        className="flex items-center gap-1.5 px-3 py-1.5 bg-gray-50 rounded-lg text-xs font-medium text-gray-600 hover:bg-gray-100 transition-colors"
+                                    >
                                         <ImageIcon className="w-3.5 h-3.5" />
                                         Blade
                                     </button>
-                                    <button className="flex items-center gap-1.5 px-3 py-1.5 bg-gray-50 rounded-lg text-xs font-medium text-gray-600 hover:bg-gray-100 transition-colors">
+                                    <button 
+                                        onClick={() => handleInputShortcut('stats')}
+                                        className="flex items-center gap-1.5 px-3 py-1.5 bg-gray-50 rounded-lg text-xs font-medium text-gray-600 hover:bg-gray-100 transition-colors"
+                                    >
                                         <Trophy className="w-3.5 h-3.5" />
                                         Stats
                                     </button>
                                 </div>
                                 
                                 <div className="flex items-center gap-3">
+                                    <button 
+                                        onClick={() => handleInputShortcut('deep')}
+                                        className="flex items-center gap-1.5 text-xs font-medium text-gray-500 hover:text-gray-700 transition-colors"
+                                    >
+                                        <Wand2 className="w-3.5 h-3.5" />
+                                        Deep Dive
+                                    </button>
                                     <button
                                         onClick={handleSendMessage}
                                         disabled={!inputText.trim() || isLoading}
@@ -348,6 +412,7 @@ export default function App() {
                 isOpen={isRightSidebarOpen}
                 onClose={() => setRightSidebarOpen(false)}
                 onQuickPrompt={processMessage}
+                onAnalyzeLoadout={handleAnalyzeLoadout}
             />
 
         </div>

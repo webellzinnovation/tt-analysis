@@ -8,9 +8,10 @@ interface ProfileSidebarProps {
   isOpen: boolean;
   onClose: () => void;
   onQuickPrompt: (text: string) => void;
+  onAnalyzeLoadout: () => void;
 }
 
-const ProfileSidebar: React.FC<ProfileSidebarProps> = ({ profile, setProfile, isOpen, onClose, onQuickPrompt }) => {
+const ProfileSidebar: React.FC<ProfileSidebarProps> = ({ profile, setProfile, isOpen, onClose, onQuickPrompt, onAnalyzeLoadout }) => {
   const [isEditing, setIsEditing] = useState(false);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
@@ -129,9 +130,13 @@ const ProfileSidebar: React.FC<ProfileSidebarProps> = ({ profile, setProfile, is
                             className="w-full bg-white/10 border border-white/20 rounded px-2 py-1 text-sm text-white focus:outline-none focus:bg-white/20 [&>option]:text-gray-900"
                         >
                             <option value="Offensive Looper">Offensive Looper</option>
+                            <option value="Aggressive Allround Attacker">Aggressive Allround Attacker</option>
+                            <option value="All-Round">All-Round</option>
                             <option value="Fast Attacker">Fast Attacker</option>
                             <option value="Modern Defender">Modern Defender</option>
+                            <option value="Chopper">Chopper</option>
                             <option value="Blocker">Blocker</option>
+                            <option value="Penhold Specialist">Penhold Specialist</option>
                         </select>
                     </div>
                 ) : (
@@ -158,7 +163,10 @@ const ProfileSidebar: React.FC<ProfileSidebarProps> = ({ profile, setProfile, is
                 )}
             </div>
 
-            <button className="w-full mt-6 bg-gray-900 hover:bg-gray-800 text-white text-sm font-medium py-3 rounded-xl transition-colors shadow-lg flex items-center justify-center gap-2">
+            <button 
+                onClick={onAnalyzeLoadout}
+                className="w-full mt-6 bg-gray-900 hover:bg-gray-800 text-white text-sm font-medium py-3 rounded-xl transition-colors shadow-lg flex items-center justify-center gap-2"
+            >
                 Analyze Setup <ChevronRight className="w-4 h-4" />
             </button>
         </div>

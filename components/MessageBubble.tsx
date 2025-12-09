@@ -1,14 +1,22 @@
-import React from 'react';
+import React, { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { Message, Role } from '../types';
-import { Bot, User, BrainCircuit, Globe, Copy, ThumbsUp, ThumbsDown, Edit3 } from 'lucide-react';
+import { Bot, User, BrainCircuit, Globe, Copy, ThumbsUp, ThumbsDown, Edit3, Check } from 'lucide-react';
 
 interface MessageBubbleProps {
   message: Message;
+  onAddToEditor?: (text: string) => void;
 }
 
-const MessageBubble: React.FC<MessageBubbleProps> = ({ message }) => {
+const MessageBubble: React.FC<MessageBubbleProps> = ({ message, onAddToEditor }) => {
   const isUser = message.role === Role.USER;
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = () => {
+    navigator.clipboard.writeText(message.text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
 
   return (
     <div className={`flex w-full mb-6 ${isUser ? 'justify-end' : 'justify-start'}`}>
@@ -80,12 +88,21 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message }) => {
                     <ThumbsDown className="w-3.5 h-3.5" />
                 </button>
                 <div className="h-3 w-px bg-gray-200 mx-1"></div>
-                <button className="text-gray-400 hover:text-gray-600 transition-colors flex items-center gap-1 text-xs font-medium">
-                    <Copy className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Copy</span>
+                <button 
+                    onClick={handleCopy}
+                    className="text-gray-400 hover:text-gray-600 transition-colors flex items-center gap-1 text-xs font-medium"
+                >
+                    {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />} 
+                    <span className="hidden sm:inline">{copied ? 'Copied' : 'Copy'}</span>
                 </button>
-                <button className="text-gray-400 hover:text-gray-600 transition-colors flex items-center gap-1 text-xs font-medium">
-                    <Edit3 className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Add to Editor</span>
-                </button>
+                {onAddToEditor && (
+                    <button 
+                        onClick={() => onAddToEditor(message.text)}
+                        className="text-gray-400 hover:text-gray-600 transition-colors flex items-center gap-1 text-xs font-medium"
+                    >
+                        <Edit3 className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Add to Editor</span>
+                    </button>
+                )}
             </div>
           )}
         </div>
