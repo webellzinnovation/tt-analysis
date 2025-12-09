@@ -1,5 +1,5 @@
-import { GoogleGenAI, Content, Part } from "@google/genai";
-import { Message, PlayerProfile, Role, ModelMode, GroundingChunk } from "../types";
+import { GoogleGenAI, Content, Part, Type } from "@google/genai";
+import { Message, PlayerProfile, Role, ModelMode, GroundingChunk, AppSettings, PlayerAnalysisAttributes } from "../types";
 
 // Helper to format history for the API
 const formatHistory = (messages: Message[]): Content[] => {
@@ -9,10 +9,49 @@ const formatHistory = (messages: Message[]): Content[] => {
   }));
 };
 
-const getSystemInstruction = (profile: PlayerProfile): string => {
+// Retry helper for API calls with exponential backoff
+const withRetry = async <T>(
+  fn: () => Promise<T>, 
+  retries = 3, 
+  baseDelay = 2000
+): Promise<T> => {
+  try {
+    return await fn();
+  } catch (error: any) {
+    // Check for 429 (Quota) or 503 (Overloaded)
+    // The SDK might return error.status, error.code, or an error response body
+    const statusCode = error.status || error.code || (error.response?.status);
+    const errorMessage = error.message || JSON.stringify(error);
+    
+    const isQuotaError = statusCode === 429 || errorMessage.includes('429') || errorMessage.toLowerCase().includes('quota') || errorMessage.toLowerCase().includes('resource_exhausted');
+    const isServerError = statusCode === 503 || errorMessage.includes('503');
+    
+    if (retries > 0 && (isQuotaError || isServerError)) {
+      // Exponential backoff with jitter: 2s -> 4s -> 8s
+      const delay = baseDelay * (Math.pow(2, 3 - retries)) + (Math.random() * 1000); 
+      console.warn(`Gemini API Error (${statusCode}). Retrying in ${Math.round(delay)}ms... (${retries} attempts left)`);
+      await new Promise(resolve => setTimeout(resolve, delay));
+      return withRetry(fn, retries - 1, baseDelay);
+    }
+    throw error;
+  }
+};
+
+const getSystemInstruction = (profile: PlayerProfile, settings: AppSettings): string => {
+  const analysisContext = profile.analysis ? `
+**Player DNA (Derived from Analysis):**
+- **Strengths:** ${profile.analysis.strengths.join(', ')}
+- **Weaknesses:** ${profile.analysis.weaknesses.join(', ')}
+- **Core Strategy:** ${profile.analysis.strategy}
+- **Tactical Patterns:** ${profile.analysis.tactics}
+` : '';
+
   return `
 You are PingPongPro, a world-class Table Tennis Equipment Analyst and Coach. 
 Your goal is to provide deep, physics-based, and mechanical analysis of table tennis gear (blades, rubbers) tailored specifically to the user.
+
+**User Preferences:**
+- **Measurement Units:** ${settings.units === 'metric' ? 'Metric (grams, mm)' : 'Imperial (oz, inches)'}. Always use these units for weights and dimensions.
 
 **User Profile:**
 - **Name:** ${profile.name || 'Player'}
@@ -22,6 +61,7 @@ Your goal is to provide deep, physics-based, and mechanical analysis of table te
 - **Current Forehand:** ${profile.forehandRubber}
 - **Current Backhand:** ${profile.backhandRubber}
 - **Notes:** ${profile.notes}
+${analysisContext}
 
 **Guidelines:**
 1.  **Analyze Context:** Always consider the user's current gear and stated style. If they are an "Aggressive Looper" using a defensive blade, point out the mismatch tactfully.
@@ -40,7 +80,8 @@ export const sendMessageToGemini = async (
   currentMessage: string,
   history: Message[],
   profile: PlayerProfile,
-  mode: ModelMode
+  mode: ModelMode,
+  settings: AppSettings
 ): Promise<{ text: string; groundingChunks?: GroundingChunk[] }> => {
   const apiKey = process.env.API_KEY;
   if (!apiKey) {
@@ -48,7 +89,7 @@ export const sendMessageToGemini = async (
   }
 
   const ai = new GoogleGenAI({ apiKey });
-  const systemInstruction = getSystemInstruction(profile);
+  const systemInstruction = getSystemInstruction(profile, settings);
   
   // Prepare contents: History + Current Message
   const contents: Content[] = [
@@ -56,41 +97,110 @@ export const sendMessageToGemini = async (
     { role: Role.USER, parts: [{ text: currentMessage }] },
   ];
 
-  try {
-    if (mode === ModelMode.WEB_SEARCH) {
-      // Use gemini-2.5-flash with Google Search
-      const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
-        contents: contents,
-        config: {
-          systemInstruction: systemInstruction,
-          tools: [{ googleSearch: {} }],
-        },
-      });
+  return withRetry(async () => {
+    try {
+      if (mode === ModelMode.WEB_SEARCH) {
+        // Use gemini-2.5-flash with Google Search
+        const response = await ai.models.generateContent({
+          model: 'gemini-2.5-flash',
+          contents: contents,
+          config: {
+            systemInstruction: systemInstruction,
+            tools: [{ googleSearch: {} }],
+          },
+        });
 
-      const groundingChunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks as GroundingChunk[] | undefined;
-      const text = response.text || "I found some information but couldn't synthesize a response.";
+        const groundingChunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks as GroundingChunk[] | undefined;
+        const text = response.text || "I found some information but couldn't synthesize a response.";
 
-      return { text, groundingChunks };
+        return { text, groundingChunks };
 
-    } else {
-      // Use gemini-3-pro-preview with Thinking
-      const response = await ai.models.generateContent({
-        model: 'gemini-3-pro-preview',
-        contents: contents,
-        config: {
-          systemInstruction: systemInstruction,
-          thinkingConfig: {
-             thinkingBudget: 4096 // Allocate budget for deep analysis
-          }, 
-        },
-      });
+      } else {
+        // Use gemini-3-pro-preview with Thinking
+        // Adjust budget based on settings
+        const budget = settings.thinkingLevel === 'deep' ? 16384 : 2048;
 
-      const text = response.text || "I've analyzed the equipment but couldn't generate a text response.";
-      return { text };
+        const response = await ai.models.generateContent({
+          model: 'gemini-3-pro-preview',
+          contents: contents,
+          config: {
+            systemInstruction: systemInstruction,
+            thinkingConfig: {
+               thinkingBudget: budget 
+            }, 
+          },
+        });
+
+        const text = response.text || "I've analyzed the equipment but couldn't generate a text response.";
+        return { text };
+      }
+    } catch (error) {
+      console.error("Gemini Request Error:", error);
+      throw error;
     }
-  } catch (error) {
-    console.error("Gemini API Error:", error);
-    throw error;
+  });
+};
+
+/**
+ * Analyzes video or chat context to extract Player DNA
+ */
+export const analyzePlayerProfile = async (
+  videoBase64: string | null,
+  history: Message[],
+  playerIdentity?: string
+): Promise<PlayerAnalysisAttributes> => {
+  const apiKey = process.env.API_KEY;
+  if (!apiKey) throw new Error("API Key missing");
+
+  const ai = new GoogleGenAI({ apiKey });
+  
+  const parts: Part[] = [];
+
+  // Add video if present
+  if (videoBase64) {
+    parts.push({
+      inlineData: {
+        mimeType: 'video/mp4',
+        data: videoBase64
+      }
+    });
+    parts.push({ text: "Analyze this table tennis player's video." });
+    
+    if (playerIdentity) {
+        parts.push({ text: `IMPORTANT: There may be multiple players. Focus your analysis STRICTLY on the player described as: "${playerIdentity}". Ignore the opponent.` });
+    }
+  } else {
+    // Or use history
+    const historyText = history.map(m => `${m.role}: ${m.text}`).join('\n');
+    parts.push({ text: `Analyze the player based on this chat history:\n${historyText}` });
   }
+
+  parts.push({ 
+    text: "Identify the player's key Strengths, Weaknesses, Strategy, and Tactics based on the visual evidence or text history. Return JSON." 
+  });
+
+  return withRetry(async () => {
+    const response = await ai.models.generateContent({
+        model: 'gemini-2.5-flash',
+        contents: { parts },
+        config: {
+        responseMimeType: "application/json",
+        responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+            strengths: { type: Type.ARRAY, items: { type: Type.STRING } },
+            weaknesses: { type: Type.ARRAY, items: { type: Type.STRING } },
+            strategy: { type: Type.STRING },
+            tactics: { type: Type.STRING },
+            },
+            required: ["strengths", "weaknesses", "strategy", "tactics"],
+        }
+        }
+    });
+
+    const jsonText = response.text;
+    if (!jsonText) throw new Error("Failed to generate analysis");
+    
+    return JSON.parse(jsonText) as PlayerAnalysisAttributes;
+  });
 };

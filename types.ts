@@ -3,6 +3,13 @@ export enum Role {
   MODEL = 'model'
 }
 
+export interface PlayerAnalysisAttributes {
+  strengths: string[];
+  weaknesses: string[];
+  strategy: string; // General playstyle approach
+  tactics: string; // Specific point construction patterns
+}
+
 export interface PlayerProfile {
   name: string;
   style: string; // e.g., Looper, Chopper, Blocker
@@ -11,6 +18,7 @@ export interface PlayerProfile {
   forehandRubber: string;
   backhandRubber: string;
   notes: string;
+  analysis?: PlayerAnalysisAttributes; // New field for detailed analysis
 }
 
 export interface Recommendation {
@@ -39,6 +47,7 @@ export interface Message {
 
 export interface ChatSession {
   id: string;
+  title: string;
   profile: PlayerProfile;
   messages: Message[];
   recommendations: Recommendation[];
@@ -53,4 +62,9 @@ export interface ChatState {
 export enum ModelMode {
   EXPERT_ANALYSIS = 'expert', // gemini-3-pro-preview
   WEB_SEARCH = 'search'       // gemini-2.5-flash + search
+}
+
+export interface AppSettings {
+  thinkingLevel: 'standard' | 'deep';
+  units: 'metric' | 'imperial';
 }

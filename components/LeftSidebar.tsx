@@ -1,6 +1,6 @@
-import React from 'react';
-import { ChatSession } from '../types';
-import { Plus, Users, User, Trash2, Activity, Layers, Disc, CircleDot } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { ChatSession, Recommendation } from '../types';
+import { Plus, Users, User, Trash2, Activity, Layers, Disc, CircleDot, MessageSquare, ChevronDown, ChevronRight, LogOut } from 'lucide-react';
 
 interface LeftSidebarProps {
   sessions: ChatSession[];
@@ -8,9 +8,12 @@ interface LeftSidebarProps {
   onSelectSession: (id: string) => void;
   onAddSession: () => void;
   onDeleteSession: (e: React.MouseEvent, id: string) => void;
+  onDeletePlayer: (e: React.MouseEvent, playerName: string) => void;
   onRecommendationClick: (itemName: string) => void;
   isOpen: boolean;
   onClose: () => void;
+  isGuest: boolean;
+  onLogout: () => void;
 }
 
 const LeftSidebar: React.FC<LeftSidebarProps> = ({ 
@@ -19,11 +22,69 @@ const LeftSidebar: React.FC<LeftSidebarProps> = ({
   onSelectSession, 
   onAddSession, 
   onDeleteSession,
+  onDeletePlayer,
   onRecommendationClick,
   isOpen,
-  onClose
+  onClose,
+  isGuest,
+  onLogout
 }) => {
+  const [expandedPlayers, setExpandedPlayers] = useState<Record<string, boolean>>({});
+
   const activeSession = sessions.find(s => s.id === activeSessionId);
+  const activePlayerName = activeSession?.profile.name || "";
+
+  // 1. Group Sessions by Player Name
+  const playerGroups = useMemo(() => {
+    const groups: Record<string, ChatSession[]> = {};
+    
+    sessions.forEach(session => {
+      const name = session.profile.name?.trim() || "Unassigned Players";
+      if (!groups[name]) groups[name] = [];
+      groups[name].push(session);
+    });
+
+    // Sort sessions within groups by date (newest first)
+    Object.keys(groups).forEach(key => {
+      groups[key].sort((a, b) => b.createdAt - a.createdAt);
+    });
+
+    // Sort groups by the date of their most recent session
+    return Object.entries(groups).sort(([, sessionsA], [, sessionsB]) => {
+      const latestA = sessionsA[0]?.createdAt || 0;
+      const latestB = sessionsB[0]?.createdAt || 0;
+      return latestB - latestA;
+    });
+  }, [sessions]);
+
+  // 2. Aggregate Recommendations for the ACTIVE Player (across all their sessions)
+  const aggregatedRecommendations = useMemo(() => {
+    if (!activePlayerName) return [];
+    
+    const relevantSessions = sessions.filter(s => (s.profile.name?.trim() || "Unassigned Players") === activePlayerName);
+    const allRecs: Recommendation[] = [];
+    const seenIds = new Set<string>();
+
+    relevantSessions.forEach(s => {
+        s.recommendations.forEach(r => {
+            // Deduplicate based on name + type to avoid showing same gear twice if suggested in different chats
+            const uniqueKey = `${r.name}-${r.type}`;
+            if (!seenIds.has(uniqueKey)) {
+                seenIds.add(uniqueKey);
+                allRecs.push(r);
+            }
+        });
+    });
+
+    return allRecs;
+  }, [sessions, activePlayerName]);
+
+  const togglePlayergroup = (playerName: string) => {
+      setExpandedPlayers(prev => ({
+          ...prev,
+          [playerName]: !prev[playerName]
+      }));
+  };
 
   return (
     <div className={`
@@ -42,63 +103,92 @@ const LeftSidebar: React.FC<LeftSidebarProps> = ({
       {/* Main Content Area */}
       <div className="flex-1 overflow-y-auto scrollbar-hide">
         
-        {/* Player List Section */}
-        <div className="p-4 space-y-2">
-            <div className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3 px-2">
-            Players
+        {/* Player List & Chats */}
+        <div className="p-4 space-y-4">
+            <div className="text-xs font-semibold text-gray-400 uppercase tracking-wider px-2">
+                Player History
             </div>
             
-            {sessions.map((session) => (
-            <div 
-                key={session.id}
-                onClick={() => onSelectSession(session.id)}
-                className={`
-                group relative flex items-center gap-3 p-3 rounded-xl cursor-pointer transition-all
-                ${activeSessionId === session.id 
-                    ? 'bg-emerald-50 border border-emerald-100' 
-                    : 'hover:bg-gray-50 border border-transparent'}
-                `}
-            >
-                <div className={`
-                w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold flex-shrink-0
-                ${activeSessionId === session.id 
-                    ? 'bg-emerald-200 text-emerald-800' 
-                    : 'bg-gray-100 text-gray-500'}
-                `}>
-                {session.profile.name.charAt(0).toUpperCase() || <User className="w-5 h-5" />}
-                </div>
-                
-                <div className="flex-1 min-w-0">
-                <h3 className={`text-sm font-medium truncate ${activeSessionId === session.id ? 'text-gray-900' : 'text-gray-700'}`}>
-                    {session.profile.name || "Unnamed Player"}
-                </h3>
-                <p className="text-xs text-gray-400 truncate">
-                    {session.profile.style}
-                </p>
-                </div>
+            {playerGroups.map(([playerName, playerSessions]) => {
+                const isGroupActive = playerName === activePlayerName;
+                // Auto-expand if active player, otherwise respect state or default to collapsed
+                const isExpanded = isGroupActive || expandedPlayers[playerName]; 
 
-                {sessions.length > 1 && (
-                <button 
-                    onClick={(e) => onDeleteSession(e, session.id)}
-                    className="opacity-0 group-hover:opacity-100 p-1.5 text-gray-400 hover:text-red-500 rounded hover:bg-white transition-all"
-                    title="Delete Player"
-                >
-                    <Trash2 className="w-4 h-4" />
-                </button>
-                )}
-            </div>
-            ))}
+                return (
+                    <div key={playerName} className="space-y-1">
+                        {/* Player Header with Delete Action */}
+                        <div className={`group flex items-center gap-1 px-2 py-1 rounded-lg transition-colors ${isGroupActive ? 'bg-emerald-50/50' : 'hover:bg-gray-50'}`}>
+                            <button 
+                                onClick={() => togglePlayergroup(playerName)}
+                                className={`flex-1 flex items-center gap-2 py-1.5 text-sm font-semibold text-left min-w-0 ${isGroupActive ? 'text-emerald-700' : 'text-gray-700'}`}
+                            >
+                                 <User className="w-4 h-4 opacity-70 flex-shrink-0" />
+                                 <span className="flex-1 truncate">{playerName}</span>
+                                 <span className="text-xs bg-gray-100 text-gray-500 px-1.5 rounded-full flex-shrink-0">{playerSessions.length}</span>
+                                 {isExpanded ? <ChevronDown className="w-3 h-3 flex-shrink-0" /> : <ChevronRight className="w-3 h-3 flex-shrink-0" />}
+                            </button>
+                            <button
+                                onClick={(e) => onDeletePlayer(e, playerName)}
+                                className="p-1.5 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded transition-all"
+                                title="Delete Player & History"
+                            >
+                                <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                        </div>
+
+                        {/* Sessions List (Accordion Body) */}
+                        {isExpanded && (
+                            <div className="pl-4 space-y-1 mt-1 border-l-2 border-gray-100 ml-3.5">
+                                {playerSessions.map((session) => (
+                                    <div 
+                                        key={session.id}
+                                        onClick={() => onSelectSession(session.id)}
+                                        className={`
+                                            group relative flex items-center justify-between p-2 rounded-lg cursor-pointer transition-all
+                                            ${activeSessionId === session.id 
+                                                ? 'bg-emerald-100/50 text-emerald-900' 
+                                                : 'hover:bg-gray-50 text-gray-600'}
+                                        `}
+                                    >
+                                        <div className="flex flex-col min-w-0">
+                                            <span className="text-xs font-medium truncate pr-6">
+                                                {session.title || "New Conversation"}
+                                            </span>
+                                            <span className="text-[10px] text-gray-400">
+                                                {new Date(session.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                                            </span>
+                                        </div>
+
+                                        {playerSessions.length > 0 && (
+                                            <button 
+                                                onClick={(e) => onDeleteSession(e, session.id)}
+                                                className={`
+                                                    p-1 rounded hover:bg-red-50 hover:text-red-500 transition-all
+                                                    ${activeSessionId === session.id ? 'text-emerald-300 hover:text-red-500' : 'text-gray-200 hover:text-red-500'}
+                                                `}
+                                                title="Delete Chat"
+                                            >
+                                                <Trash2 className="w-3.5 h-3.5" />
+                                            </button>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                );
+            })}
         </div>
 
-        {/* Gear Recommendations History Section */}
-        {activeSession && activeSession.recommendations.length > 0 && (
+        {/* Aggregated Gear Recommendations */}
+        {activePlayerName && aggregatedRecommendations.length > 0 && (
              <div className="p-4 pt-2 space-y-2 border-t border-gray-100 mt-2">
                 <div className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3 px-2 flex items-center justify-between">
-                    <span>Gear History</span>
-                    <span className="text-[10px] bg-gray-100 px-1.5 py-0.5 rounded text-gray-500">{activeSession.recommendations.length}</span>
+                    <span>Gear for {activePlayerName}</span>
+                    <span className="text-[10px] bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded font-bold">{aggregatedRecommendations.length}</span>
                 </div>
                 
-                {activeSession.recommendations.map((rec) => (
+                {aggregatedRecommendations.map((rec) => (
                     <button 
                         key={rec.id}
                         onClick={() => onRecommendationClick(rec.name)}
@@ -119,12 +209,6 @@ const LeftSidebar: React.FC<LeftSidebarProps> = ({
                              </div>
                              <p className="text-[10px] text-gray-400 flex items-center gap-1.5 mt-0.5">
                                 <span>{rec.date}</span>
-                                {rec.confidence && (
-                                    <>
-                                        <span className="w-0.5 h-0.5 bg-gray-300 rounded-full"></span>
-                                        <span className="text-emerald-500 font-medium">{rec.confidence}</span>
-                                    </>
-                                )}
                              </p>
                         </div>
                     </button>
@@ -134,7 +218,7 @@ const LeftSidebar: React.FC<LeftSidebarProps> = ({
       </div>
 
       {/* Bottom Actions */}
-      <div className="p-4 border-t border-gray-100">
+      <div className="p-4 border-t border-gray-100 space-y-2">
         <button 
           onClick={onAddSession}
           className="w-full flex items-center justify-center gap-2 bg-black text-white py-3 rounded-xl hover:bg-gray-800 transition-all font-medium text-sm shadow-lg"
@@ -142,10 +226,14 @@ const LeftSidebar: React.FC<LeftSidebarProps> = ({
           <Plus className="w-4 h-4" />
           New Player Profile
         </button>
-        <div className="mt-4 flex items-center justify-center gap-2 text-xs text-gray-400">
-            <Users className="w-3 h-3" />
-            <span>{sessions.length} Active Players</span>
-        </div>
+
+        <button 
+            onClick={onLogout}
+            className="w-full flex items-center justify-center gap-2 bg-white text-red-600 py-2.5 rounded-xl border border-gray-200 hover:bg-red-50 hover:border-red-100 transition-all font-medium text-sm"
+        >
+            <LogOut className="w-4 h-4" />
+            {isGuest ? "Exit Guest Mode" : "Sign Out"}
+        </button>
       </div>
     </div>
   );
