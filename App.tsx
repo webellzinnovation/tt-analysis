@@ -686,7 +686,7 @@ export default function App() {
   }
 
   return (
-    <div className="flex h-screen overflow-hidden bg-gray-50 font-sans">
+    <div className="flex h-[100dvh] w-full overflow-hidden bg-gray-50 font-sans">
       
       {/* Left Sidebar (Player List) */}
       <LeftSidebar 
@@ -707,32 +707,32 @@ export default function App() {
       />
 
       {/* Main Column Wrapper */}
-      <div className="flex flex-1 flex-col h-full min-w-0 relative">
+      <div className="flex flex-1 flex-col h-full min-w-0 relative w-full">
         
         {/* Top Header */}
-        <div className="h-16 bg-white border-b border-gray-100 px-6 flex items-center justify-between z-10 flex-shrink-0">
+        <div className="h-16 min-h-[4rem] w-full bg-white border-b border-gray-100 px-4 sm:px-6 flex items-center justify-between z-30 flex-shrink-0 sticky top-0">
              <div className="flex items-center gap-4">
                 <button onClick={() => setLeftSidebarOpen(true)} className="lg:hidden p-2 -ml-2 text-gray-600">
                     <Menu className="w-6 h-6" />
                 </button>
-                <div className="flex flex-col">
+                <div className="flex flex-col min-w-0">
                     <div className="flex items-center gap-2">
                          <h1 className="text-lg font-bold text-gray-900 leading-tight truncate max-w-[150px] sm:max-w-xs">{activeSession.title || "Equipment Analysis"}</h1>
                          <button 
                             onClick={handleNewChatSameProfile}
-                            className="p-1 text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-full transition-all" 
+                            className="p-1 text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-full transition-all flex-shrink-0" 
                             title="New Chat with Same Profile"
                          >
                             <MessageSquarePlus className="w-5 h-5" />
                          </button>
                     </div>
-                    <p className="text-xs text-gray-500">
+                    <p className="text-xs text-gray-500 truncate">
                        Profile: <span className="text-emerald-600 font-semibold">{activeSession.profile.name || "Player"}</span>
                     </p>
                 </div>
              </div>
              
-             <div className="flex items-center gap-2 sm:gap-4">
+             <div className="flex items-center gap-2 sm:gap-4 flex-shrink-0">
                  {/* Delete Session Button (Replaces Clear Chat) */}
                  <button 
                     onClick={(e) => handleDeleteSessionRequest(e, activeSessionId)}
@@ -757,7 +757,7 @@ export default function App() {
                          </div>
                      </button>
                      
-                     {/* Logout Popover - Now click triggered */}
+                     {/* Logout Popover */}
                      {isProfileMenuOpen && (
                         <div className="absolute top-full right-0 mt-2 w-48 bg-white rounded-xl shadow-xl border border-gray-100 p-2 z-50 animate-in fade-in slide-in-from-top-2 duration-200">
                             <div className="px-3 py-2 border-b border-gray-100 mb-1">
@@ -794,10 +794,10 @@ export default function App() {
         </div>
         
         {/* Content Row: Chat Area + Right Sidebar */}
-        <div className="flex flex-1 overflow-hidden relative min-h-0">
+        <div className="flex flex-1 overflow-hidden relative min-h-0 w-full">
             
             {/* Main Chat Area */}
-            <div className="flex-1 flex flex-col relative overflow-hidden h-full min-h-0">
+            <div className="flex-1 flex flex-col relative overflow-hidden h-full min-h-0 w-full">
                 
                 {/* Header Content inside Chat */}
                 <div className="px-6 md:px-12 py-6 flex-shrink-0">
