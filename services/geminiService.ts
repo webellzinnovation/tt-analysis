@@ -117,12 +117,12 @@ export const sendMessageToGemini = async (
         return { text, groundingChunks };
 
       } else {
-        // Use gemini-3-pro-preview with Thinking
-        // Adjust budget based on settings
+        // Use gemini-2.5-flash for better free tier availability while still supporting thinking
+        // Adjust budget based on settings (Flash limit is 24576)
         const budget = settings.thinkingLevel === 'deep' ? 16384 : 2048;
 
         const response = await ai.models.generateContent({
-          model: 'gemini-3-pro-preview',
+          model: 'gemini-2.5-flash',
           contents: contents,
           config: {
             systemInstruction: systemInstruction,
