@@ -64,11 +64,20 @@ export default function App() {
   const [isAnalyzingVideo, setIsAnalyzingVideo] = useState(false);
   const [isInitializing, setIsInitializing] = useState(true);
   
-  // Settings State
-  const [appSettings, setAppSettings] = useState<AppSettings>({
-    thinkingLevel: 'standard',
-    units: 'metric'
+  // Settings State - Load from LocalStorage
+  const [appSettings, setAppSettings] = useState<AppSettings>(() => {
+    try {
+        const saved = localStorage.getItem('app_settings');
+        return saved ? JSON.parse(saved) : { thinkingLevel: 'standard', units: 'metric', apiKey: '' };
+    } catch {
+        return { thinkingLevel: 'standard', units: 'metric', apiKey: '' };
+    }
   });
+
+  // Persist Settings
+  useEffect(() => {
+      localStorage.setItem('app_settings', JSON.stringify(appSettings));
+  }, [appSettings]);
   
   const [isLeftSidebarOpen, setLeftSidebarOpen] = useState(false);
   const [isRightSidebarOpen, setRightSidebarOpen] = useState(false);
@@ -394,6 +403,56 @@ export default function App() {
      setModalState({ isOpen: true, type: 'reset_all' });
   }
 
+  // --- Export / Import Logic ---
+  const handleExportData = () => {
+      const dataStr = JSON.stringify(sessions, null, 2);
+      const blob = new Blob([dataStr], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `pingpong-pro-backup-${new Date().toISOString().split('T')[0]}.json`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+  };
+
+  const handleImportData = (file: File) => {
+      const reader = new FileReader();
+      reader.onload = async (e) => {
+          try {
+              const content = e.target?.result as string;
+              const parsed = JSON.parse(content) as ChatSession[];
+              if (Array.isArray(parsed) && parsed.length > 0 && parsed[0].id && parsed[0].messages) {
+                  // Merge or Replace? Let's Replace for simplicity as it's a backup restore
+                  setSessions(parsed);
+                  setActiveSessionId(parsed[0].id);
+                  
+                  // Persist based on mode
+                  if (user && isFirebaseReady() && !isGuest && !isLocalAdmin) {
+                      // For cloud, we might want to sync carefully, but for now let's just save valid sessions
+                      // This is a bit risky for cloud, so maybe we only support it for local modes properly
+                      // Or we just loop and save
+                       alert("Importing to cloud accounts is currently limited to active session updates.");
+                  } else if (isGuest) {
+                      localStorage.setItem('guest_sessions', JSON.stringify(parsed));
+                  } else if (isLocalAdmin) {
+                      localStorage.setItem('local_admin_sessions', JSON.stringify(parsed));
+                  }
+                  
+                  setIsSettingsOpen(false);
+                  alert("Data imported successfully!");
+              } else {
+                  alert("Invalid backup file format.");
+              }
+          } catch (err) {
+              console.error(err);
+              alert("Failed to parse backup file.");
+          }
+      };
+      reader.readAsText(file);
+  };
+
   const executeConfirmationAction = async () => {
     let newSessions = [...sessions];
 
@@ -467,7 +526,8 @@ export default function App() {
         const base64String = reader.result as string;
         const base64Data = base64String.split(',')[1];
         try {
-          const analysisAttributes = await analyzePlayerProfile(base64Data, activeSession.messages, description);
+          // Pass appSettings.apiKey to function
+          const analysisAttributes = await analyzePlayerProfile(base64Data, activeSession.messages, description, appSettings.apiKey);
           const updatedProfile = { 
             ...activeSession.profile, 
             analysis: analysisAttributes 
@@ -482,7 +542,7 @@ export default function App() {
           updateSession(activeSessionId, { messages: [...activeSession.messages, systemMsg] });
         } catch (error) {
           console.error("Analysis Error:", error);
-          alert("Failed to analyze video. Server might be busy, please try again later.");
+          alert("Failed to analyze video. Please check your API key in settings.");
         } finally {
           setIsAnalyzingVideo(false);
         }
@@ -547,7 +607,7 @@ export default function App() {
       if (errorCode === 429 || errorStr.includes('429') || errorStr.includes('quota') || errorStr.includes('resource_exhausted')) {
           errorMessage = "⚠️ **System Overload**: I've exceeded my current rate limit. Please wait 30-60 seconds before sending your next message.";
       } else if (errorStr.includes('api key')) {
-          errorMessage = "⚠️ **Configuration Error**: API Key is missing or invalid.";
+          errorMessage = "⚠️ **Configuration Error**: API Key is missing or invalid. Please check your settings.";
       }
 
       const errorMsg: Message = {
@@ -882,6 +942,8 @@ export default function App() {
                 settings={appSettings}
                 onSave={setAppSettings}
                 onResetData={handleResetDataRequest}
+                onExportData={handleExportData}
+                onImportData={handleImportData}
             />
         </div>
         

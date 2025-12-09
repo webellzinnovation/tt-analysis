@@ -67,4 +67,5 @@ export enum ModelMode {
 export interface AppSettings {
   thinkingLevel: 'standard' | 'deep';
   units: 'metric' | 'imperial';
+  apiKey?: string;
 }

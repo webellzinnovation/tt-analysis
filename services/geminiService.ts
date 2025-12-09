@@ -83,9 +83,10 @@ export const sendMessageToGemini = async (
   mode: ModelMode,
   settings: AppSettings
 ): Promise<{ text: string; groundingChunks?: GroundingChunk[] }> => {
-  const apiKey = process.env.API_KEY;
+  // Use manual API key from settings if available, otherwise fall back to env var
+  const apiKey = settings.apiKey || process.env.API_KEY;
   if (!apiKey) {
-    throw new Error("API Key is missing. Please set it in the environment.");
+    throw new Error("API Key is missing. Please set it in the Settings or environment.");
   }
 
   const ai = new GoogleGenAI({ apiKey });
@@ -147,10 +148,12 @@ export const sendMessageToGemini = async (
 export const analyzePlayerProfile = async (
   videoBase64: string | null,
   history: Message[],
-  playerIdentity?: string
+  playerIdentity?: string,
+  apiKeyOverride?: string
 ): Promise<PlayerAnalysisAttributes> => {
-  const apiKey = process.env.API_KEY;
-  if (!apiKey) throw new Error("API Key missing");
+  // Use manual API key override if provided, otherwise fall back to env var
+  const apiKey = apiKeyOverride || process.env.API_KEY;
+  if (!apiKey) throw new Error("API Key missing. Please set it in Settings.");
 
   const ai = new GoogleGenAI({ apiKey });
   

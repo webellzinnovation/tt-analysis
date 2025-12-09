@@ -1,5 +1,5 @@
-import React from 'react';
-import { Settings, Zap, Scale, Database, X, Check } from 'lucide-react';
+import React, { useRef } from 'react';
+import { Settings, Zap, Scale, Database, X, Check, Download, Upload, Key } from 'lucide-react';
 import { AppSettings } from '../types';
 
 interface SettingsModalProps {
@@ -8,6 +8,8 @@ interface SettingsModalProps {
   settings: AppSettings;
   onSave: (newSettings: AppSettings) => void;
   onResetData: () => void;
+  onExportData: () => void;
+  onImportData: (file: File) => void;
 }
 
 const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -15,8 +17,12 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   onClose,
   settings,
   onSave,
-  onResetData
+  onResetData,
+  onExportData,
+  onImportData
 }) => {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
   if (!isOpen) return null;
 
   const handleToggleThinking = (level: 'standard' | 'deep') => {
@@ -25,6 +31,13 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const handleToggleUnits = (units: 'metric' | 'imperial') => {
     onSave({ ...settings, units: units });
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files[0]) {
+      onImportData(e.target.files[0]);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
   };
 
   return (
@@ -52,8 +65,31 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         {/* Content */}
-        <div className="p-6 space-y-8">
+        <div className="p-6 space-y-8 max-h-[70vh] overflow-y-auto">
             
+            {/* API Key Configuration */}
+            <div className="space-y-3">
+                <div className="flex items-center gap-2 text-sm font-semibold text-gray-700">
+                    <Key className="w-4 h-4 text-emerald-500" />
+                    <span>Gemini API Key</span>
+                </div>
+                <div className="bg-gray-50 p-3 rounded-xl border border-gray-200">
+                    <input
+                        type="password"
+                        value={settings.apiKey || ''}
+                        onChange={(e) => onSave({ ...settings, apiKey: e.target.value })}
+                        placeholder="Enter your Gemini API Key (starts with AIza...)"
+                        className="w-full bg-white border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 mb-2"
+                    />
+                    <p className="text-xs text-gray-500 leading-relaxed">
+                        Leave empty to use the system default key. 
+                        <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer" className="text-emerald-600 hover:underline ml-1">
+                            Get a key here.
+                        </a>
+                    </p>
+                </div>
+            </div>
+
             {/* Thinking Depth */}
             <div className="space-y-3">
                 <div className="flex items-center gap-2 text-sm font-semibold text-gray-700">
@@ -115,21 +151,43 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
             </div>
 
-            {/* Danger Zone */}
-            <div className="pt-6 border-t border-gray-100">
-                <div className="flex items-center gap-2 text-sm font-semibold text-red-600 mb-3">
-                    <Database className="w-4 h-4" />
-                    <span>Danger Zone</span>
+            {/* Data Management */}
+            <div className="pt-6 border-t border-gray-100 space-y-3">
+                <div className="flex items-center gap-2 text-sm font-semibold text-gray-700">
+                    <Database className="w-4 h-4 text-gray-500" />
+                    <span>Data Management</span>
                 </div>
+                <div className="grid grid-cols-2 gap-3">
+                    <button
+                        onClick={onExportData}
+                        className="flex items-center justify-center gap-2 py-2.5 px-4 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 transition-colors text-sm font-medium text-gray-700"
+                    >
+                        <Download className="w-4 h-4" /> Export JSON
+                    </button>
+                    <button
+                        onClick={() => fileInputRef.current?.click()}
+                        className="flex items-center justify-center gap-2 py-2.5 px-4 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 transition-colors text-sm font-medium text-gray-700"
+                    >
+                        <Upload className="w-4 h-4" /> Import JSON
+                    </button>
+                    <input
+                        type="file"
+                        ref={fileInputRef}
+                        onChange={handleFileChange}
+                        accept="application/json"
+                        className="hidden"
+                    />
+                </div>
+            </div>
+
+            {/* Danger Zone */}
+            <div className="pt-4 border-t border-gray-100">
                 <button 
                     onClick={onResetData}
                     className="w-full py-2 px-4 border border-red-200 text-red-600 rounded-xl hover:bg-red-50 transition-colors text-sm font-medium"
                 >
                     Reset All Application Data
                 </button>
-                <p className="text-xs text-gray-400 mt-2 text-center">
-                    This will delete all player profiles and chat history permanently.
-                </p>
             </div>
 
         </div>
