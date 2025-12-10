@@ -96,7 +96,9 @@ export default function App() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const [shouldAutoScroll, setShouldAutoScroll] = useState(true);
+  
+  // Ref for auto-scroll logic to prevent re-renders on scroll events
+  const shouldAutoScrollRef = useRef(true);
 
   // 1. Check for Local Admin Persistence on Boot
   useEffect(() => {
@@ -303,31 +305,29 @@ export default function App() {
   const activeSession = sessions.find(s => s.id === activeSessionId) || sessions[0] || INITIAL_SESSION;
 
   // Handle Scroll Events to determine if we should auto-scroll
+  // Using Ref avoids re-renders on scroll, which is smoother on mobile
   const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
-    // Check if user is near the bottom (within 100px)
-    const isAtBottom = scrollHeight - scrollTop - clientHeight < 100;
-    setShouldAutoScroll(isAtBottom);
+    // Check if user is near the bottom (within 50px)
+    const isAtBottom = scrollHeight - scrollTop - clientHeight < 50;
+    shouldAutoScrollRef.current = isAtBottom;
   };
 
   // Auto-scroll effect: Fires when session changes
   useEffect(() => {
-    // Force scroll to bottom when switching chats
+    // Force scroll to bottom when switching chats (instant)
     if (messagesEndRef.current) {
+        shouldAutoScrollRef.current = true;
         messagesEndRef.current.scrollIntoView({ behavior: 'auto' });
     }
-    setShouldAutoScroll(true);
   }, [activeSessionId]);
 
   // Auto-scroll effect: Fires when messages update or loading starts
   useEffect(() => {
-    // Only scroll if the user is currently at the bottom (shouldAutoScroll is true)
-    // IMPORTANT: Do NOT include `isLoading` in the condition, as it would force 
-    // scroll to bottom while the user is trying to read history during generation.
-    if (shouldAutoScroll) {
+    if (shouldAutoScrollRef.current) {
         messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
-  }, [activeSession.messages, isLoading]); // Dep array triggers the check, but condition gates it
+  }, [activeSession.messages, isLoading]); 
 
   // Auto-resize textarea
   useEffect(() => {
@@ -558,7 +558,7 @@ export default function App() {
 
   const handleSendMessage = async () => {
     if (!inputText.trim() || isLoading) return;
-    setShouldAutoScroll(true); // Force scroll when user sends message
+    shouldAutoScrollRef.current = true; // Force scroll when user sends message
     processMessage(inputText);
   };
 
@@ -628,14 +628,14 @@ export default function App() {
   const handleRegenerate = () => {
     const lastUserMsg = [...activeSession.messages].reverse().find(m => m.role === Role.USER);
     if (lastUserMsg) {
-      setShouldAutoScroll(true);
+      shouldAutoScrollRef.current = true;
       processMessage(lastUserMsg.text);
     }
   };
 
   const handleAnalyzeLoadout = () => {
      const prompt = `Please provide a comprehensive physics-based analysis of my current setup:\n- Blade: ${activeSession.profile.blade || 'Unset'}\n- Forehand: ${activeSession.profile.forehandRubber || 'Unset'}\n- Backhand: ${activeSession.profile.backhandRubber || 'Unset'}\n\nFocus on how this combination works for a ${activeSession.profile.style} player.`;
-     setShouldAutoScroll(true);
+     shouldAutoScrollRef.current = true;
      processMessage(prompt);
   };
 
@@ -814,7 +814,7 @@ export default function App() {
 
                 {/* Messages Feed */}
                 <div 
-                    className="flex-1 overflow-y-auto px-4 sm:px-12 pb-4 scroll-smooth overscroll-contain"
+                    className="flex-1 overflow-y-auto px-4 sm:px-12 pb-4 overscroll-contain"
                     ref={scrollContainerRef}
                     onScroll={handleScroll}
                 >
