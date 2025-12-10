@@ -93,12 +93,11 @@ export default function App() {
   
   const [mode, setMode] = useState<ModelMode>(ModelMode.EXPERT_ANALYSIS);
   
-  const messagesEndRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   
   // Ref for auto-scroll logic to prevent re-renders on scroll events
-  const shouldAutoScrollRef = useRef(true);
+  const isAtBottomRef = useRef(true);
 
   // 1. Check for Local Admin Persistence on Boot
   useEffect(() => {
@@ -304,28 +303,38 @@ export default function App() {
 
   const activeSession = sessions.find(s => s.id === activeSessionId) || sessions[0] || INITIAL_SESSION;
 
-  // Handle Scroll Events to determine if we should auto-scroll
-  // Using Ref avoids re-renders on scroll, which is smoother on mobile
-  const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
-    const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
-    // Check if user is near the bottom (within 50px)
-    const isAtBottom = scrollHeight - scrollTop - clientHeight < 50;
-    shouldAutoScrollRef.current = isAtBottom;
+  // --- Scrolling Logic ---
+
+  const scrollToBottom = (instant = false) => {
+      if (scrollContainerRef.current) {
+          const container = scrollContainerRef.current;
+          container.scrollTo({
+              top: container.scrollHeight,
+              behavior: instant ? 'auto' : 'smooth'
+          });
+      }
   };
 
-  // Auto-scroll effect: Fires when session changes
+  const handleScroll = () => {
+    if (!scrollContainerRef.current) return;
+    const { scrollTop, scrollHeight, clientHeight } = scrollContainerRef.current;
+    // Check if user is near the bottom (within 150px)
+    const distanceToBottom = scrollHeight - scrollTop - clientHeight;
+    // Update ref without triggering re-render
+    isAtBottomRef.current = distanceToBottom < 150;
+  };
+
+  // Auto-scroll effect: Fires when session changes (Instant)
   useEffect(() => {
-    // Force scroll to bottom when switching chats (instant)
-    if (messagesEndRef.current) {
-        shouldAutoScrollRef.current = true;
-        messagesEndRef.current.scrollIntoView({ behavior: 'auto' });
-    }
+    isAtBottomRef.current = true;
+    scrollToBottom(true); // Instant
   }, [activeSessionId]);
 
-  // Auto-scroll effect: Fires when messages update or loading starts
+  // Auto-scroll effect: Fires when messages update or loading starts (Smooth)
   useEffect(() => {
-    if (shouldAutoScrollRef.current) {
-        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    // Only scroll if we were already near the bottom
+    if (isAtBottomRef.current) {
+        scrollToBottom(false); // Smooth
     }
   }, [activeSession.messages, isLoading]); 
 
@@ -558,7 +567,11 @@ export default function App() {
 
   const handleSendMessage = async () => {
     if (!inputText.trim() || isLoading) return;
-    shouldAutoScrollRef.current = true; // Force scroll when user sends message
+    
+    // FORCE scroll to bottom when user explicitly sends a message
+    isAtBottomRef.current = true;
+    scrollToBottom(true); 
+    
     processMessage(inputText);
   };
 
@@ -628,14 +641,14 @@ export default function App() {
   const handleRegenerate = () => {
     const lastUserMsg = [...activeSession.messages].reverse().find(m => m.role === Role.USER);
     if (lastUserMsg) {
-      shouldAutoScrollRef.current = true;
+      isAtBottomRef.current = true;
       processMessage(lastUserMsg.text);
     }
   };
 
   const handleAnalyzeLoadout = () => {
      const prompt = `Please provide a comprehensive physics-based analysis of my current setup:\n- Blade: ${activeSession.profile.blade || 'Unset'}\n- Forehand: ${activeSession.profile.forehandRubber || 'Unset'}\n- Backhand: ${activeSession.profile.backhandRubber || 'Unset'}\n\nFocus on how this combination works for a ${activeSession.profile.style} player.`;
-     shouldAutoScrollRef.current = true;
+     isAtBottomRef.current = true;
      processMessage(prompt);
   };
 
@@ -814,7 +827,7 @@ export default function App() {
 
                 {/* Messages Feed */}
                 <div 
-                    className="flex-1 overflow-y-auto px-4 sm:px-12 pb-4 overscroll-contain"
+                    className="flex-1 overflow-y-auto px-4 sm:px-12 pb-4"
                     ref={scrollContainerRef}
                     onScroll={handleScroll}
                 >
@@ -850,8 +863,6 @@ export default function App() {
                                 </button>
                             </div>
                         )}
-
-                        <div ref={messagesEndRef} className="h-2" />
                     </div>
                 </div>
 
