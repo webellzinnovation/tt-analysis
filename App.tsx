@@ -321,10 +321,13 @@ export default function App() {
 
   // Auto-scroll effect: Fires when messages update or loading starts
   useEffect(() => {
-    if (isLoading || shouldAutoScroll) {
+    // Only scroll if the user is currently at the bottom (shouldAutoScroll is true)
+    // IMPORTANT: Do NOT include `isLoading` in the condition, as it would force 
+    // scroll to bottom while the user is trying to read history during generation.
+    if (shouldAutoScroll) {
         messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
-  }, [activeSession.messages, isLoading]); // Intentionally exclude shouldAutoScroll from dep array to avoid loops
+  }, [activeSession.messages, isLoading]); // Dep array triggers the check, but condition gates it
 
   // Auto-resize textarea
   useEffect(() => {
@@ -811,7 +814,7 @@ export default function App() {
 
                 {/* Messages Feed */}
                 <div 
-                    className="flex-1 overflow-y-auto px-4 sm:px-12 pb-4 scroll-smooth"
+                    className="flex-1 overflow-y-auto px-4 sm:px-12 pb-4 scroll-smooth overscroll-contain"
                     ref={scrollContainerRef}
                     onScroll={handleScroll}
                 >
