@@ -709,8 +709,8 @@ export default function App() {
       {/* Main Column Wrapper */}
       <div className="flex flex-1 flex-col h-full min-w-0 relative w-full">
         
-        {/* Top Header */}
-        <div className="h-16 min-h-[4rem] w-full bg-white border-b border-gray-100 px-4 sm:px-6 flex items-center justify-between z-30 flex-shrink-0 sticky top-0">
+        {/* Top Header - Optimized height for mobile */}
+        <div className="h-14 md:h-16 min-h-[3.5rem] md:min-h-[4rem] w-full bg-white/80 backdrop-blur-md border-b border-gray-100 px-4 sm:px-6 flex items-center justify-between z-30 flex-shrink-0 sticky top-0 transition-all">
              <div className="flex items-center gap-4">
                 <button onClick={() => setLeftSidebarOpen(true)} className="lg:hidden p-2 -ml-2 text-gray-600">
                     <Menu className="w-6 h-6" />
@@ -799,12 +799,12 @@ export default function App() {
             {/* Main Chat Area */}
             <div className="flex-1 flex flex-col relative overflow-hidden h-full min-h-0 w-full">
                 
-                {/* Header Content inside Chat */}
-                <div className="px-6 md:px-12 py-6 flex-shrink-0">
-                    <h1 className="text-2xl font-bold text-gray-900 mb-2">
+                {/* Header Content inside Chat - Responsive sizes */}
+                <div className="px-4 md:px-12 py-4 md:py-6 flex-shrink-0">
+                    <h1 className="text-xl md:text-2xl font-bold text-gray-900 mb-1 md:mb-2 truncate">
                         {activeSession.profile.name || "Player"}'s Analysis
                     </h1>
-                    <p className="text-gray-500 text-sm max-w-2xl">
+                    <p className="text-gray-500 text-xs md:text-sm max-w-2xl line-clamp-2 md:line-clamp-none">
                         Detailed physics-based analysis for <strong>{activeSession.profile.style}</strong> style. 
                     </p>
                 </div>
@@ -815,7 +815,7 @@ export default function App() {
                     ref={scrollContainerRef}
                     onScroll={handleScroll}
                 >
-                    <div className="max-w-4xl mx-auto">
+                    <div className="max-w-4xl mx-auto pb-4">
                         {activeSession.messages.map((msg) => (
                         <MessageBubble 
                             key={msg.id} 
@@ -834,35 +834,37 @@ export default function App() {
                             }} 
                         />
                         )}
-                        <div ref={messagesEndRef} />
+                        
+                        {/* REGENERATE BUTTON MOVED INSIDE SCROLL AREA */}
+                        {!isLoading && activeSession.messages.length > 1 && (
+                            <div className="flex justify-center py-4">
+                                <button 
+                                    onClick={handleRegenerate}
+                                    className="flex items-center gap-2 px-3 py-1.5 bg-gray-50 border border-gray-200 rounded-full text-xs font-medium text-gray-500 hover:bg-emerald-50 hover:text-emerald-600 hover:border-emerald-200 transition-all"
+                                >
+                                    <RefreshCw className="w-3.5 h-3.5" />
+                                    Regenerate Response
+                                </button>
+                            </div>
+                        )}
+
+                        <div ref={messagesEndRef} className="h-2" />
                     </div>
                 </div>
 
-                {/* Bottom Input Section */}
-                <div className="px-4 sm:px-12 pb-8 pt-2 flex-shrink-0">
+                {/* Bottom Input Section - Compact & Gradient */}
+                <div className="px-4 sm:px-12 pb-4 md:pb-8 pt-2 flex-shrink-0 bg-gradient-to-t from-gray-50 via-gray-50 to-transparent">
                     <div className="max-w-4xl mx-auto">
                         
-                        {/* Regenerate pill */}
-                        <div className="flex justify-center mb-4">
-                            <button 
-                                onClick={handleRegenerate}
-                                disabled={isLoading}
-                                className="flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 rounded-full shadow-sm text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-50"
-                            >
-                                <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
-                                Regenerate Analysis
-                            </button>
-                        </div>
-
                         {/* Input Card */}
-                        <div className="bg-white rounded-[2rem] shadow-xl border border-gray-100 p-3 relative">
+                        <div className="bg-white rounded-[2rem] shadow-xl border border-gray-100 p-2 md:p-3 relative">
                             <textarea
                                 ref={textareaRef}
                                 value={inputText}
                                 onChange={(e) => setInputText(e.target.value)}
                                 onKeyDown={handleKeyDown}
                                 placeholder={`Ask about ${activeSession.profile.name || "gear"}...`}
-                                className="w-full bg-transparent border-0 focus:ring-0 p-3 pl-4 min-h-[56px] max-h-[160px] resize-none text-gray-800 placeholder-gray-400 text-base"
+                                className="w-full bg-transparent border-0 focus:ring-0 p-3 pl-4 min-h-[50px] md:min-h-[56px] max-h-[160px] resize-none text-gray-800 placeholder-gray-400 text-sm md:text-base"
                                 rows={1}
                             />
                             
@@ -873,14 +875,14 @@ export default function App() {
                                         className="flex items-center gap-1.5 px-3 py-1.5 bg-gray-50 rounded-lg text-xs font-medium text-gray-600 hover:bg-gray-100 transition-colors"
                                     >
                                         <ImageIcon className="w-3.5 h-3.5" />
-                                        Blade
+                                        <span className="hidden sm:inline">Blade</span>
                                     </button>
                                     <button 
                                         onClick={() => handleInputShortcut('stats')}
                                         className="flex items-center gap-1.5 px-3 py-1.5 bg-gray-50 rounded-lg text-xs font-medium text-gray-600 hover:bg-gray-100 transition-colors"
                                     >
                                         <Trophy className="w-3.5 h-3.5" />
-                                        Stats
+                                        <span className="hidden sm:inline">Stats</span>
                                     </button>
                                 </div>
                                 
@@ -890,21 +892,21 @@ export default function App() {
                                         className="flex items-center gap-1.5 text-xs font-medium text-gray-500 hover:text-gray-700 transition-colors"
                                     >
                                         <Wand2 className="w-3.5 h-3.5" />
-                                        Deep Dive
+                                        <span className="hidden sm:inline">Deep Dive</span>
                                     </button>
                                     <button
                                         onClick={handleSendMessage}
                                         disabled={!inputText.trim() || isLoading}
-                                        className="w-10 h-10 bg-black text-white rounded-full flex items-center justify-center hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-lg"
+                                        className="w-8 h-8 md:w-10 md:h-10 bg-black text-white rounded-full flex items-center justify-center hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-lg"
                                     >
-                                        <Send className="w-4 h-4 ml-0.5" />
+                                        <Send className="w-3.5 h-3.5 md:w-4 md:h-4 ml-0.5" />
                                     </button>
                                 </div>
                             </div>
                         </div>
 
                         {/* Mode Toggles */}
-                        <div className="flex justify-center mt-4 gap-3">
+                        <div className="flex justify-center mt-3 md:mt-4 gap-3">
                             <button 
                                 onClick={() => setMode(ModelMode.EXPERT_ANALYSIS)}
                                 className={`px-3 py-1 text-xs rounded-full border transition-colors ${mode === ModelMode.EXPERT_ANALYSIS ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-white border-gray-200 text-gray-500'}`}
